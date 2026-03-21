@@ -26,29 +26,13 @@ const navMain = [
     icon: <FiList size={16} />,
   },
   {
-    id: 'analytics',
-    label: 'Analytics',
-    icon: <FiBarChart2 size={16} />,
+    id: 'cards',
+    label: 'Accounts',
+    icon: <FiCreditCard size={16} />,
   },
 ]
 
-const navAccounts = [
-  {
-    id: 'cards',
-    label: 'Cards',
-    icon: <FiCreditCard size={16} />,
-  },
-  {
-    id: 'savings',
-    label: 'Savings',
-    icon: <FiDollarSign size={16} />,
-  },
-  {
-    id: 'add-account',
-    label: 'Add account',
-    icon: <FiPlusCircle size={16} />,
-  },
-]
+const navAccounts = []
 
 const getInitials = (name, email) => {
   const trimmed = (name || '').trim()
@@ -96,19 +80,23 @@ export default function Sidebar({
         </button>
       ))}
 
-      {/* Accounts section */}
-      <div className="nav-section">Accounts</div>
-      {navAccounts.map(({ id, label, icon }) => (
-        <button
-          key={id}
-          type="button"
-          className={`nav-item${activeSection === id ? ' active' : ''}`}
-          onClick={() => onNavigate(id)}
-        >
-          {icon}
-          {label}
-        </button>
-      ))}
+      {navAccounts.length > 0 && (
+        <>
+          {/* Accounts section */}
+          <div className="nav-section">Accounts</div>
+          {navAccounts.map(({ id, label, icon }) => (
+            <button
+              key={id}
+              type="button"
+              className={`nav-item${activeSection === id ? ' active' : ''}`}
+              onClick={() => onNavigate(id)}
+            >
+              {icon}
+              {label}
+            </button>
+          ))}
+        </>
+      )}
 
       {/* User footer */}
       <div className="sidebar-footer">

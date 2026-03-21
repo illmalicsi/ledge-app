@@ -12,6 +12,7 @@ import AddExpenseModal from './components/AddExpenseModal.jsx'
 import AddBudgetModal from './components/AddBudgetModal.jsx'
 import AddAccountModal from './components/AddAccountModal.jsx'
 import ProfileModal from './components/ProfileModal.jsx'
+import coachVideo from './assets/Video_Generation_Grabbing_Money.mp4'
 import {
   FiBriefcase,
   FiCreditCard,
@@ -33,28 +34,13 @@ const sectionMeta = {
   },
   transactions: {
     label: 'Transactions',
-    heading: 'Recent money movement',
-    description: 'Track inflows, recurring charges, and the purchases changing this month.',
-  },
-  analytics: {
-    label: 'Analytics',
-    heading: 'Spending trends at a glance',
-    description: 'Compare categories, see movement, and spot where habits are shifting.',
+    heading: 'Money movement & insights',
+    description: 'Track inflows, spending trends, and compare categories.',
   },
   cards: {
-    label: 'Cards',
-    heading: 'Manage your cards',
-    description: 'Check utilization, payment due dates, and which cards are active right now.',
-  },
-  savings: {
-    label: 'Savings',
-    heading: 'Savings goals and progress',
-    description: 'Keep long-term goals visible and make sure each target is still funded.',
-  },
-  'add-account': {
-    label: 'Add Account',
-    heading: 'Connect a new account',
-    description: 'Bring in another card, bank, or wallet so this dashboard stays complete.',
+    label: 'Accounts',
+    heading: 'Manage your accounts',
+    description: 'View cards, savings goals, and add new accounts.',
   },
 }
 
@@ -267,6 +253,28 @@ function SavingsSection({ balanceCardProps }) {
   )
 }
 
+function OverviewCoachCard() {
+  return (
+    <div className="overview-coach-card">
+      <video
+        className="overview-coach-video"
+        src={coachVideo}
+        autoPlay
+        muted
+        loop
+        playsInline
+        aria-label="Money coach animation"
+      />
+      <div className="overview-coach-bubble">
+        <strong>Ledge</strong>
+        <p>
+          Nice momentum today. Keep essentials steady, and try a small cap on impulse buys so your savings stays ahead.
+        </p>
+      </div>
+    </div>
+  )
+}
+
 function AddAccountSection({ onStart }) {
   return (
     <div className="section-stack">
@@ -278,9 +286,6 @@ function AddAccountSection({ onStart }) {
               Each account type brings balances and activity into the same dashboard.
             </p>
           </div>
-          <button className="add-btn" onClick={onStart}>
-            Add account
-          </button>
         </div>
         <div className="info-grid">
           {accountOptions.map(({ title, detail, icon }) => (
@@ -321,6 +326,7 @@ function renderSectionContent(section, dashboardData, options = {}) {
     case 'overview':
       return (
         <>
+          <OverviewCoachCard />
           <BalanceCard {...balanceCardProps} />
           <StatsRow stats={stats} />
           <div className="two-col">
@@ -371,15 +377,8 @@ function renderSectionContent(section, dashboardData, options = {}) {
       return (
         <div className="section-stack">
           <StatsRow stats={stats} />
-          <RecentTransactions transactions={recentTransactions} />
-        </div>
-      )
-    case 'analytics':
-      return (
-        <div className="section-stack">
-          <StatsRow stats={stats} />
           <div className="two-col">
-            <BalanceCard {...balanceCardProps} />
+            <RecentTransactions transactions={recentTransactions} />
             <div className="panel">
               <div className="panel-hd">
                 <span className="panel-title">Insights</span>
@@ -413,11 +412,13 @@ function renderSectionContent(section, dashboardData, options = {}) {
         </div>
       )
     case 'cards':
-      return <CardsSection transactions={recentTransactions} accounts={accounts} />
-    case 'savings':
-      return <SavingsSection balanceCardProps={balanceCardProps} />
-    case 'add-account':
-      return <AddAccountSection onStart={onAddAccount} />
+      return (
+        <div className="section-stack">
+          <CardsSection transactions={recentTransactions} accounts={accounts} />
+          <SavingsSection balanceCardProps={balanceCardProps} />
+          <AddAccountSection onStart={onAddAccount} />
+        </div>
+      )
     default:
       return null
   }
