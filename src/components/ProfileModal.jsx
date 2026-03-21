@@ -14,10 +14,13 @@ export default function ProfileModal({
   const [avatarUrl, setAvatarUrl] = useState(initialAvatarUrl || '')
   const [uploadBusy, setUploadBusy] = useState(false)
   const [uploadError, setUploadError] = useState('')
+  const [selectedFileName, setSelectedFileName] = useState('No file selected')
 
   const handleFileChange = async (event) => {
     const file = event.target.files?.[0]
     if (!file) return
+
+    setSelectedFileName(file.name)
 
     setUploadBusy(true)
     setUploadError('')
@@ -44,8 +47,25 @@ export default function ProfileModal({
     <div className="profile-modal-overlay" role="dialog" aria-modal="true" aria-label="Edit profile">
       <form className="profile-modal" onSubmit={submit}>
         <div className="profile-modal-head">
-          <h3>Edit profile</h3>
-          <p>Update your name and profile picture.</p>
+          <div className="profile-modal-identity">
+            {avatarUrl ? (
+              <img src={avatarUrl} alt="Avatar preview" className="profile-avatar-preview" />
+            ) : (
+              <div className="profile-avatar-preview profile-avatar-preview-fallback">
+                {(fullName || email || 'U')
+                  .split(/\s+/)
+                  .filter(Boolean)
+                  .slice(0, 2)
+                  .map((part) => part[0])
+                  .join('')
+                  .toUpperCase()}
+              </div>
+            )}
+            <div>
+              <h3>Edit profile</h3>
+              <p>Update your personal details and profile image.</p>
+            </div>
+          </div>
         </div>
 
         <div className="profile-modal-field">
@@ -78,8 +98,15 @@ export default function ProfileModal({
 
         <div className="profile-modal-field">
           <label htmlFor="profile-avatar-file">Upload profile picture</label>
+          <div className="profile-file-row">
+            <label className={`profile-file-btn${busy || uploadBusy ? ' is-disabled' : ''}`} htmlFor="profile-avatar-file">
+              {uploadBusy ? 'Uploading...' : 'Choose file'}
+            </label>
+            <span className="profile-file-name" title={selectedFileName}>{selectedFileName}</span>
+          </div>
           <input
             id="profile-avatar-file"
+            className="profile-file-input"
             type="file"
             accept="image/*"
             onChange={handleFileChange}
@@ -87,12 +114,6 @@ export default function ProfileModal({
           />
           <p className="profile-modal-help">Select an image to upload directly to your avatar storage.</p>
         </div>
-
-        {avatarUrl ? (
-          <div className="profile-avatar-preview-wrap">
-            <img src={avatarUrl} alt="Avatar preview" className="profile-avatar-preview" />
-          </div>
-        ) : null}
 
         {uploadError ? <p className="profile-modal-status profile-modal-status-error">{uploadError}</p> : null}
 

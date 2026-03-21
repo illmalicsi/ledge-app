@@ -1,9 +1,9 @@
 import { FiBriefcase, FiCoffee, FiMapPin, FiMusic, FiShoppingBag } from 'react-icons/fi'
 
 const formatAmount = (value) =>
-  new Intl.NumberFormat('en-US', {
+  new Intl.NumberFormat('en-PH', {
     style: 'currency',
-    currency: 'USD',
+    currency: 'PHP',
     maximumFractionDigits: 2,
   }).format(Number(value || 0))
 
@@ -11,17 +11,10 @@ const formatShortDate = (dateValue) => {
   const date = new Date(dateValue)
   if (Number.isNaN(date.getTime())) return '--'
 
-  const now = new Date()
-  const isToday =
-    date.getFullYear() === now.getFullYear() &&
-    date.getMonth() === now.getMonth() &&
-    date.getDate() === now.getDate()
-
-  if (isToday) return 'Today'
-
-  return date.toLocaleDateString('en-US', {
+  return date.toLocaleDateString('en-PH', {
     month: 'short',
     day: 'numeric',
+    year: 'numeric',
   })
 }
 

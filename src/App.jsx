@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Sidebar from './components/Sidebar.jsx'
 import Topbar from './components/Topbar.jsx'
 import BalanceCard from './components/BalanceCard.jsx'
@@ -8,6 +8,9 @@ import RecentTransactions from './components/RecentTransactions.jsx'
 import MobileNav from './components/MobileNav.jsx'
 import { supabase } from './lib/supabase.js'
 import AuthLanding from './components/AuthLanding.jsx'
+import AddExpenseModal from './components/AddExpenseModal.jsx'
+import AddBudgetModal from './components/AddBudgetModal.jsx'
+import AddAccountModal from './components/AddAccountModal.jsx'
 import ProfileModal from './components/ProfileModal.jsx'
 import {
   FiBriefcase,
@@ -55,34 +58,81 @@ const sectionMeta = {
   },
 }
 
-const accounts = [
-  {
-    name: 'Everyday card',
-    meta: 'Visa ending in 1842',
-    value: '$2,140 available',
-    tone: 'var(--sky-l)',
-    icon: <FiCreditCard size={18} />,
-  },
-  {
-    name: 'Travel card',
-    meta: 'Mastercard ending in 7288',
-    value: '$940 used / $4,000',
-    tone: 'var(--lav-l)',
-    icon: <FiBriefcase size={18} />,
-  },
-  {
-    name: 'Joint account',
-    meta: 'Main checking balance',
-    value: '$3,460.22',
-    tone: 'var(--sage-l)',
-    icon: <FiDollarSign size={18} />,
-  },
-]
+const categoryColors = {
+  food: '#d4a843',
+  groceries: '#f0956a',
+  transport: '#5b9fd4',
+  entertainment: '#8b7fc7',
+  shopping: '#4a7c59',
+  other: '#b0ada6',
+}
+
+const categoryIconKeys = {
+  food: 'shopping',
+  groceries: 'shopping',
+  transport: 'transport',
+  entertainment: 'entertainment',
+  shopping: 'shopping',
+  other: 'shopping',
+}
+
+const moneyFormatter = new Intl.NumberFormat('en-PH', {
+  style: 'currency',
+  currency: 'PHP',
+  maximumFractionDigits: 2,
+})
+
+const formatMoney = (value) => moneyFormatter.format(Number(value || 0))
+
+const normalizeCategory = (value) => (value || 'other').trim().toLowerCase() || 'other'
+
+const formatCategoryLabel = (value) =>
+  normalizeCategory(value)
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ')
+
+const getTransactionSortTime = (transaction) => {
+  const createdAt = transaction.created_at ? new Date(transaction.created_at).getTime() : 0
+  if (!Number.isNaN(createdAt) && createdAt > 0) return createdAt
+
+  const date = transaction.date ? new Date(transaction.date).getTime() : 0
+  return Number.isNaN(date) ? 0 : date
+}
+
+const sortTransactionsByLatest = (items) =>
+  [...items].sort((left, right) => getTransactionSortTime(right) - getTransactionSortTime(left))
+
+const isSameMonthAs = (dateValue, monthReference) => {
+  const date = new Date(dateValue)
+  if (Number.isNaN(date.getTime())) return false
+
+  return date.getFullYear() === monthReference.getFullYear() && date.getMonth() === monthReference.getMonth()
+}
+
+const parseMonthInputValue = (value) => {
+  const match = /^(\d{4})-(\d{2})$/.exec(value || '')
+  if (!match) return null
+
+  const year = Number(match[1])
+  const month = Number(match[2])
+  if (!Number.isFinite(year) || !Number.isFinite(month) || month < 1 || month > 12) return null
+
+  return new Date(year, month - 1, 1)
+}
+
+const getGreetingByHour = () => {
+  const hour = new Date().getHours()
+  if (hour < 12) return 'Good morning'
+  if (hour < 18) return 'Good afternoon'
+  return 'Good evening'
+}
 
 const savingsGoals = [
-  { name: 'Emergency fund', progress: '79%', detail: '$1,582 of $2,000', color: '#4a7c59' },
-  { name: 'Summer trip', progress: '42%', detail: '$840 of $2,000', color: '#5b9fd4' },
-  { name: 'New laptop', progress: '58%', detail: '$870 of $1,500', color: '#8b7fc7' },
+  { name: 'Emergency fund', progress: '79%', detail: `${formatMoney(1582)} of ${formatMoney(2000)}`, color: '#4a7c59' },
+  { name: 'Summer trip', progress: '42%', detail: `${formatMoney(840)} of ${formatMoney(2000)}`, color: '#5b9fd4' },
+  { name: 'New laptop', progress: '58%', detail: `${formatMoney(870)} of ${formatMoney(1500)}`, color: '#8b7fc7' },
 ]
 
 const accountOptions = [
@@ -103,25 +153,56 @@ const accountOptions = [
   },
 ]
 
-function CardsSection() {
+function formatAccountValue(account) {
+  const type = account.type || 'bank'
+  const balance = Number(account.balance || 0)
+  const creditLimit = Number(account.credit_limit || 0)
+
+  if (type === 'credit_card') {
+    return creditLimit > 0
+      ? `${formatMoney(balance)} used / ${formatMoney(creditLimit)}`
+      : `${formatMoney(balance)} used`
+  }
+
+  return `${formatMoney(balance)} balance`
+}
+
+function CardsSection({ transactions, accounts = [] }) {
+  const typeMeta = {
+    bank: { icon: <FiBriefcase size={18} />, tone: 'var(--blue-soft)' },
+    credit_card: { icon: <FiCreditCard size={18} />, tone: 'var(--violet-soft)' },
+    wallet: { icon: <FiDollarSign size={18} />, tone: 'var(--green-soft)' },
+  }
+
   return (
     <div className="section-stack">
       <div className="info-grid info-grid-compact">
-        {accounts.map(({ name, meta, value, tone, icon }) => (
-          <article key={name} className="mini-panel mini-panel-card">
-            <div className="mini-card-icon" style={{ background: tone }}>
-              {icon}
-            </div>
-            <div className="mini-card-copy">
-              <h3>{name}</h3>
-              <p>{meta}</p>
-            </div>
-            <strong>{value}</strong>
-          </article>
-        ))}
+        {!accounts.length ? (
+          <div className="list-copy">No accounts added yet.</div>
+        ) : (
+          accounts.map((account) => {
+            const accountType = account.type || 'bank'
+            const presentation = typeMeta[accountType] || typeMeta.bank
+            const icon = presentation.icon
+            const tone = account.color || presentation.tone
+
+            return (
+              <article key={account.id} className="mini-panel mini-panel-card">
+                <div className="mini-card-icon" style={{ background: tone }}>
+                  {icon}
+                </div>
+                <div className="mini-card-copy">
+                  <h3>{account.name}</h3>
+                  <p>{account.meta || accountType.replace('_', ' ')}</p>
+                </div>
+                <strong>{formatAccountValue(account)}</strong>
+              </article>
+            )
+          })
+        )}
       </div>
       <div className="two-col">
-        <RecentTransactions />
+        <RecentTransactions transactions={transactions} />
         <div className="panel">
           <div className="panel-hd">
             <span className="panel-title">Card reminders</span>
@@ -133,7 +214,7 @@ function CardsSection() {
                 <div className="list-title">Travel card payment due</div>
                 <div className="list-copy">Autopay is scheduled in 3 days.</div>
               </div>
-              <span className="list-value">$188</span>
+              <span className="list-value">{formatMoney(188)}</span>
             </div>
             <div className="list-row">
               <div>
@@ -156,10 +237,10 @@ function CardsSection() {
   )
 }
 
-function SavingsSection() {
+function SavingsSection({ balanceCardProps }) {
   return (
     <div className="section-stack">
-      <BalanceCard />
+      <BalanceCard {...balanceCardProps} />
       <div className="panel">
         <div className="panel-hd">
           <span className="panel-title">Savings goals</span>
@@ -186,7 +267,7 @@ function SavingsSection() {
   )
 }
 
-function AddAccountSection() {
+function AddAccountSection({ onStart }) {
   return (
     <div className="section-stack">
       <div className="panel empty-panel">
@@ -197,8 +278,8 @@ function AddAccountSection() {
               Each account type brings balances and activity into the same dashboard.
             </p>
           </div>
-          <button className="add-btn" onClick={() => alert('Connection flow coming soon!')}>
-            Start connection
+          <button className="add-btn" onClick={onStart}>
+            Add account
           </button>
         </div>
         <div className="info-grid">
@@ -232,25 +313,28 @@ function SectionHeader({ heading, description, actionLabel, onAction }) {
   )
 }
 
-function renderSectionContent(section) {
+function renderSectionContent(section, dashboardData, options = {}) {
+  const { balanceCardProps, budgetProgress, recentTransactions, stats } = dashboardData
+  const { accounts = [], onAddAccount } = options
+
   switch (section) {
     case 'overview':
       return (
         <>
-          <BalanceCard />
-          <StatsRow />
+          <BalanceCard {...balanceCardProps} />
+          <StatsRow stats={stats} />
           <div className="two-col">
-            <BudgetProgress />
-            <RecentTransactions />
+            <BudgetProgress budgets={budgetProgress} />
+            <RecentTransactions transactions={recentTransactions} />
           </div>
         </>
       )
     case 'budgets':
       return (
         <div className="section-stack">
-          <BalanceCard />
+          <BalanceCard {...balanceCardProps} />
           <div className="two-col">
-            <BudgetProgress />
+            <BudgetProgress budgets={budgetProgress} />
             <div className="panel">
               <div className="panel-hd">
                 <span className="panel-title">Budget notes</span>
@@ -260,7 +344,7 @@ function renderSectionContent(section) {
                 <div className="list-row">
                   <div>
                     <div className="list-title">Shopping is over target</div>
-                    <div className="list-copy">You have already crossed the planned cap by $10.</div>
+                    <div className="list-copy">You have already crossed the planned cap by ₱10.</div>
                   </div>
                   <span className="list-value list-value-bad">100%</span>
                 </div>
@@ -274,9 +358,9 @@ function renderSectionContent(section) {
                 <div className="list-row">
                   <div>
                     <div className="list-title">Savings transfer on track</div>
-                    <div className="list-copy">Only $418 remains to hit the goal.</div>
+                    <div className="list-copy">Only ₱418 remains to hit the goal.</div>
                   </div>
-                  <span className="list-value">$418</span>
+                  <span className="list-value">₱418</span>
                 </div>
               </div>
             </div>
@@ -286,16 +370,16 @@ function renderSectionContent(section) {
     case 'transactions':
       return (
         <div className="section-stack">
-          <StatsRow />
-          <RecentTransactions />
+          <StatsRow stats={stats} />
+          <RecentTransactions transactions={recentTransactions} />
         </div>
       )
     case 'analytics':
       return (
         <div className="section-stack">
-          <StatsRow />
+          <StatsRow stats={stats} />
           <div className="two-col">
-            <BalanceCard />
+            <BalanceCard {...balanceCardProps} />
             <div className="panel">
               <div className="panel-hd">
                 <span className="panel-title">Insights</span>
@@ -329,11 +413,11 @@ function renderSectionContent(section) {
         </div>
       )
     case 'cards':
-      return <CardsSection />
+      return <CardsSection transactions={recentTransactions} accounts={accounts} />
     case 'savings':
-      return <SavingsSection />
+      return <SavingsSection balanceCardProps={balanceCardProps} />
     case 'add-account':
-      return <AddAccountSection />
+      return <AddAccountSection onStart={onAddAccount} />
     default:
       return null
   }
@@ -344,10 +428,28 @@ export default function App() {
   const [session, setSession] = useState(null)
   const [authStatus, setAuthStatus] = useState('')
   const [authBusy, setAuthBusy] = useState(false)
+  const [transactions, setTransactions] = useState([])
+  const [budgets, setBudgets] = useState([])
+  const [accounts, setAccounts] = useState([])
+  const [financeStatus, setFinanceStatus] = useState('')
   const [profile, setProfile] = useState({ fullName: '', avatarUrl: '' })
   const [profileOpen, setProfileOpen] = useState(false)
   const [profileBusy, setProfileBusy] = useState(false)
   const [profileStatus, setProfileStatus] = useState('')
+  const [selectedMonth, setSelectedMonth] = useState(() => {
+    const today = new Date()
+    return new Date(today.getFullYear(), today.getMonth(), 1)
+  })
+  const [readNotificationIds, setReadNotificationIds] = useState([])
+  const [expenseOpen, setExpenseOpen] = useState(false)
+  const [expenseBusy, setExpenseBusy] = useState(false)
+  const [expenseStatus, setExpenseStatus] = useState('')
+  const [budgetOpen, setBudgetOpen] = useState(false)
+  const [budgetBusy, setBudgetBusy] = useState(false)
+  const [budgetStatus, setBudgetStatus] = useState('')
+  const [accountOpen, setAccountOpen] = useState(false)
+  const [accountBusy, setAccountBusy] = useState(false)
+  const [accountStatus, setAccountStatus] = useState('')
 
   useEffect(() => {
     let isMounted = true
@@ -398,6 +500,64 @@ export default function App() {
     }
 
     loadProfile()
+  }, [session?.user?.id])
+
+  useEffect(() => {
+    const userId = session?.user?.id
+    if (!userId) return
+
+    let isCurrent = true
+
+    const loadFinanceData = async () => {
+      const [transactionsResult, budgetsResult, accountsResult] = await Promise.all([
+        supabase
+          .from('transactions')
+          .select('id, title, amount, kind, category, date, created_at, notes')
+          .eq('user_id', userId)
+          .order('date', { ascending: false })
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('budgets')
+          .select('id, name, color, total')
+          .eq('user_id', userId)
+          .order('created_at', { ascending: true }),
+        supabase
+          .from('accounts')
+          .select('id, name, meta, type, balance, credit_limit, color, created_at')
+          .eq('user_id', userId)
+          .order('created_at', { ascending: true }),
+      ])
+
+      if (!isCurrent) return
+
+      const messages = []
+
+      if (transactionsResult.error) {
+        messages.push(transactionsResult.error.message)
+      } else {
+        setTransactions(sortTransactionsByLatest(transactionsResult.data || []))
+      }
+
+      if (budgetsResult.error) {
+        messages.push(budgetsResult.error.message)
+      } else {
+        setBudgets(budgetsResult.data || [])
+      }
+
+      if (accountsResult.error) {
+        messages.push(accountsResult.error.message)
+      } else {
+        setAccounts(accountsResult.data || [])
+      }
+
+      setFinanceStatus(messages.join(' '))
+    }
+
+    loadFinanceData()
+
+    return () => {
+      isCurrent = false
+    }
   }, [session?.user?.id])
 
   const handleLogin = async (email, password) => {
@@ -482,6 +642,16 @@ export default function App() {
       setAuthStatus(error.message)
     } else {
       setAuthStatus('You are logged out.')
+      setTransactions([])
+      setBudgets([])
+      setAccounts([])
+      setFinanceStatus('')
+      setExpenseOpen(false)
+      setExpenseStatus('')
+      setBudgetOpen(false)
+      setBudgetStatus('')
+      setAccountOpen(false)
+      setAccountStatus('')
       setProfile({ fullName: '', avatarUrl: '' })
     }
 
@@ -548,11 +718,280 @@ export default function App() {
     return data.publicUrl
   }
 
-  const actionLabel = activeSection === 'add-account' ? 'Start connection' : 'Add expense'
+  const handleCreateExpense = async ({ title, amount, category, date, notes }) => {
+    const userId = session?.user?.id
+    if (!userId) {
+      setExpenseStatus('You need to be logged in to add expenses.')
+      return
+    }
+
+    setExpenseBusy(true)
+    setExpenseStatus('')
+
+    const payload = {
+      user_id: userId,
+      title: title.trim(),
+      amount: Number(amount),
+      kind: 'expense',
+      category: normalizeCategory(category),
+      date,
+      notes: notes.trim() || null,
+    }
+
+    const { data, error } = await supabase
+      .from('transactions')
+      .insert(payload)
+      .select('id, title, amount, kind, category, date, created_at, notes')
+      .single()
+
+    if (error) {
+      setExpenseStatus(error.message)
+      setExpenseBusy(false)
+      return
+    }
+
+    setTransactions((current) => sortTransactionsByLatest([data, ...current]))
+    setExpenseBusy(false)
+    setExpenseStatus('')
+    setExpenseOpen(false)
+    setActiveSection('transactions')
+  }
+
+  const handleCreateBudget = async ({ name, total, color }) => {
+    const userId = session?.user?.id
+    if (!userId) {
+      setBudgetStatus('You need to be logged in to add budgets.')
+      return
+    }
+
+    setBudgetBusy(true)
+    setBudgetStatus('')
+
+    const payload = {
+      user_id: userId,
+      name: name.trim(),
+      total: Number(total),
+      color: color || categoryColors.other,
+    }
+
+    const { data, error } = await supabase
+      .from('budgets')
+      .insert(payload)
+      .select('id, name, color, total')
+      .single()
+
+    if (error) {
+      setBudgetStatus(error.message)
+      setBudgetBusy(false)
+      return
+    }
+
+    setBudgets((current) => [...current, data])
+    setBudgetBusy(false)
+    setBudgetStatus('')
+    setBudgetOpen(false)
+    setActiveSection('budgets')
+  }
+
+  const handleCreateAccount = async ({ name, type, meta, balance, creditLimit, color }) => {
+    const userId = session?.user?.id
+    if (!userId) {
+      setAccountStatus('You need to be logged in to add accounts.')
+      return
+    }
+
+    setAccountBusy(true)
+    setAccountStatus('')
+
+    const payload = {
+      user_id: userId,
+      name: name.trim(),
+      type,
+      meta: meta.trim() || null,
+      balance: Number(balance || 0),
+      credit_limit: type === 'credit_card' && creditLimit !== '' ? Number(creditLimit) : null,
+      color: color || null,
+    }
+
+    const { data, error } = await supabase
+      .from('accounts')
+      .insert(payload)
+      .select('id, name, meta, type, balance, credit_limit, color, created_at')
+      .single()
+
+    if (error) {
+      setAccountStatus(error.message)
+      setAccountBusy(false)
+      return
+    }
+
+    setAccounts((current) => [...current, data])
+    setAccountBusy(false)
+    setAccountStatus('')
+    setAccountOpen(false)
+    setActiveSection('cards')
+  }
+
+  const dashboardData = useMemo(() => {
+    const currentMonthTransactions = transactions.filter((transaction) => isSameMonthAs(transaction.date, selectedMonth))
+    const incomeTransactions = currentMonthTransactions.filter((transaction) => transaction.kind === 'income')
+    const expenseTransactions = currentMonthTransactions.filter((transaction) => transaction.kind !== 'income')
+
+    const monthIncome = incomeTransactions.reduce((sum, transaction) => sum + Number(transaction.amount || 0), 0)
+    const monthSpending = expenseTransactions.reduce((sum, transaction) => sum + Number(transaction.amount || 0), 0)
+
+    const budgetProgress = budgets.map((budget) => {
+      const budgetKey = normalizeCategory(budget.name)
+      const spent = expenseTransactions.reduce((sum, transaction) => {
+        return normalizeCategory(transaction.category) === budgetKey
+          ? sum + Number(transaction.amount || 0)
+          : sum
+      }, 0)
+      const total = Number(budget.total || 0)
+      const pct = total > 0 ? Math.min(100, Math.round((spent / total) * 1000) / 10) : 0
+
+      return {
+        ...budget,
+        color: budget.color || categoryColors[budgetKey] || categoryColors.other,
+        spent,
+        total,
+        pct,
+      }
+    })
+
+    const totalBudget = budgetProgress.reduce((sum, budget) => sum + Number(budget.total || 0), 0)
+    const totalBudgetSpent = budgetProgress.reduce((sum, budget) => sum + Number(budget.spent || 0), 0)
+    const totalBalance = totalBudget - totalBudgetSpent
+
+    const categoryTotals = expenseTransactions.reduce((accumulator, transaction) => {
+      const key = normalizeCategory(transaction.category)
+      accumulator[key] = (accumulator[key] || 0) + Number(transaction.amount || 0)
+      return accumulator
+    }, {})
+
+    const stats = Object.entries(categoryTotals)
+      .sort((left, right) => right[1] - left[1])
+      .slice(0, 3)
+      .map(([category, value]) => ({
+        label: `${formatCategoryLabel(category)} spend`,
+        value: formatMoney(value),
+        badge: monthSpending ? `${Math.round((value / monthSpending) * 100)}%` : '--',
+        badgeType: 'dn',
+        iconKey: categoryIconKeys[category] || 'shopping',
+      }))
+
+    return {
+      balanceCardProps: {
+        totalBalance,
+        monthIncome,
+        monthSpending,
+        monthSaved: monthIncome - monthSpending,
+        budgetUsedPct: totalBudget > 0 ? Math.round((totalBudgetSpent / totalBudget) * 100) : 0,
+        budgetLeft: Math.max(totalBudget - totalBudgetSpent, 0),
+      },
+      budgetProgress,
+      recentTransactions: currentMonthTransactions.slice(0, 6),
+      monthTransactionCount: currentMonthTransactions.length,
+      stats,
+    }
+  }, [budgets, transactions, selectedMonth])
+
+  const notifications = useMemo(() => {
+    const monthRef = selectedMonth instanceof Date && !Number.isNaN(selectedMonth.getTime())
+      ? selectedMonth
+      : new Date()
+    const monthLabel = monthRef.toLocaleDateString('en-PH', { month: 'long', year: 'numeric' })
+    const items = []
+
+    if (financeStatus) {
+      items.push({
+        id: `finance-${financeStatus}`,
+        title: 'Sync issue detected',
+        message: financeStatus,
+        tone: 'bad',
+      })
+    }
+
+    if (dashboardData.monthTransactionCount === 0) {
+      items.push({
+        id: `no-activity-${monthRef.getFullYear()}-${monthRef.getMonth() + 1}`,
+        title: 'No activity yet',
+        message: `No transactions found for ${monthLabel}.`,
+        tone: 'info',
+      })
+    }
+
+    dashboardData.budgetProgress.forEach((budget) => {
+      const pct = Number(budget.pct || 0)
+      if (pct >= 100) {
+        items.push({
+          id: `budget-over-${budget.id}-${monthRef.getFullYear()}-${monthRef.getMonth() + 1}`,
+          title: `${budget.name} budget exceeded`,
+          message: `Spent ${formatMoney(budget.spent)} out of ${formatMoney(budget.total)} in ${monthLabel}.`,
+          tone: 'bad',
+        })
+      } else if (pct >= 80) {
+        items.push({
+          id: `budget-risk-${budget.id}-${monthRef.getFullYear()}-${monthRef.getMonth() + 1}`,
+          title: `${budget.name} nearing limit`,
+          message: `${pct}% used for ${monthLabel}.`,
+          tone: 'warn',
+        })
+      }
+    })
+
+    return items.slice(0, 8)
+  }, [dashboardData, financeStatus, selectedMonth])
+
+  useEffect(() => {
+    setReadNotificationIds((current) =>
+      current.filter((notificationId) => notifications.some((item) => item.id === notificationId))
+    )
+  }, [notifications])
+
+  const unreadNotificationCount = notifications.filter((item) => !readNotificationIds.includes(item.id)).length
+
+  const handleMarkNotificationRead = (notificationId) => {
+    setReadNotificationIds((current) =>
+      current.includes(notificationId) ? current : [...current, notificationId]
+    )
+  }
+
+  const handleMarkAllNotificationsRead = () => {
+    setReadNotificationIds((current) => {
+      const next = new Set(current)
+      notifications.forEach((item) => next.add(item.id))
+      return Array.from(next)
+    })
+  }
+
+  const handleMonthChange = (value) => {
+    const parsed = parseMonthInputValue(value)
+    if (!parsed) return
+    setSelectedMonth(parsed)
+  }
+
+  const actionLabel =
+    activeSection === 'add-account' || activeSection === 'cards'
+      ? 'Add account'
+      : activeSection === 'budgets'
+        ? 'Add budget'
+        : 'Add expense'
   const actionHandler =
-    activeSection === 'add-account'
-      ? () => alert('Connection flow coming soon!')
-      : () => alert('Add expense flow coming soon!')
+    activeSection === 'add-account' || activeSection === 'cards'
+      ? () => {
+          setAccountStatus('')
+          setAccountOpen(true)
+        }
+      : activeSection === 'budgets'
+        ? () => {
+            setBudgetStatus('')
+            setBudgetOpen(true)
+          }
+      : () => {
+          setExpenseStatus('')
+          setExpenseOpen(true)
+        }
 
   const userMeta = session?.user?.user_metadata || {}
   const fullNameFromMeta =
@@ -565,7 +1004,7 @@ export default function App() {
     activeSection === 'overview'
       ? {
           ...sectionMeta.overview,
-          heading: `Good morning, ${firstName}`,
+          heading: `${getGreetingByHour()}, ${firstName}`,
         }
       : sectionMeta[activeSection]
 
@@ -598,22 +1037,34 @@ export default function App() {
         <main className="main">
           <Topbar
             label={currentSection.label}
+            selectedMonth={selectedMonth}
+            onMonthChange={handleMonthChange}
             userName={userName}
             userEmail={userEmail}
-            onEditProfile={() => setProfileOpen(true)}
-            onLogout={handleLogout}
-            authBusy={authBusy}
+            userAvatarUrl={userAvatarUrl}
+            notifications={notifications}
+            unreadCount={unreadNotificationCount}
+            readNotificationIds={readNotificationIds}
+            onMarkNotificationRead={handleMarkNotificationRead}
+            onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
           />
 
           <div className="content">
             {authStatus ? <div className="auth-status">{authStatus}</div> : null}
+            {financeStatus ? <div className="auth-status">{financeStatus}</div> : null}
             <SectionHeader
               heading={currentSection.heading}
               description={currentSection.description}
               actionLabel={actionLabel}
               onAction={actionHandler}
             />
-            {renderSectionContent(activeSection)}
+            {renderSectionContent(activeSection, dashboardData, {
+              accounts,
+              onAddAccount: () => {
+                setAccountStatus('')
+                setAccountOpen(true)
+              },
+            })}
           </div>
         </main>
       </div>
@@ -634,6 +1085,45 @@ export default function App() {
             setProfileStatus('')
           }}
           onSave={handleSaveProfile}
+        />
+      ) : null}
+
+      {expenseOpen ? (
+        <AddExpenseModal
+          busy={expenseBusy}
+          status={expenseStatus}
+          onClose={() => {
+            if (expenseBusy) return
+            setExpenseOpen(false)
+            setExpenseStatus('')
+          }}
+          onSave={handleCreateExpense}
+        />
+      ) : null}
+
+      {budgetOpen ? (
+        <AddBudgetModal
+          busy={budgetBusy}
+          status={budgetStatus}
+          onClose={() => {
+            if (budgetBusy) return
+            setBudgetOpen(false)
+            setBudgetStatus('')
+          }}
+          onSave={handleCreateBudget}
+        />
+      ) : null}
+
+      {accountOpen ? (
+        <AddAccountModal
+          busy={accountBusy}
+          status={accountStatus}
+          onClose={() => {
+            if (accountBusy) return
+            setAccountOpen(false)
+            setAccountStatus('')
+          }}
+          onSave={handleCreateAccount}
         />
       ) : null}
     </div>

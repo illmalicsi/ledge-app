@@ -1,9 +1,9 @@
 import { FiFilm, FiShoppingBag, FiTruck } from 'react-icons/fi'
 
 const fallbackStats = [
-  { label: 'No category data', value: '$0.00', badge: '--', badgeType: 'up', iconKey: 'shopping' },
-  { label: 'No category data', value: '$0.00', badge: '--', badgeType: 'up', iconKey: 'transport' },
-  { label: 'No category data', value: '$0.00', badge: '--', badgeType: 'up', iconKey: 'entertainment' },
+  { label: 'No category data', value: '₱0.00', badge: '--', badgeType: 'up', iconKey: 'shopping' },
+  { label: 'No category data', value: '₱0.00', badge: '--', badgeType: 'up', iconKey: 'transport' },
+  { label: 'No category data', value: '₱0.00', badge: '--', badgeType: 'up', iconKey: 'entertainment' },
 ]
 
 const iconMap = {
