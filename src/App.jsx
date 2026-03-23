@@ -19,6 +19,8 @@ import {
   FiDollarSign,
   FiHome,
   FiPlusCircle,
+  FiMoon,
+  FiSun,
 } from 'react-icons/fi'
 
 const sectionMeta = {
@@ -253,7 +255,28 @@ function SavingsSection({ balanceCardProps }) {
   )
 }
 
+const coachMessages = [
+  "Nice momentum today. Keep essentials steady, and try a small cap on impulse buys so your savings stays ahead.",
+  "Your spending is on track! Consider automating your savings to build wealth effortlessly.",
+  "Every peso counts. Review your recent transactions to spot spending patterns and opportunities.",
+  "Great job staying within budget! Let's keep this momentum going into next month.",
+  "Small consistent actions lead to big results. Keep up the excellent financial discipline.",
+  "Your budgets are working hard for you. Stay focused and celebrate these wins!",
+  "Time to review your goals? Adjust your budgets now to match your priorities.",
+  "Consistency is key to financial success. You're building great habits!",
+]
+
 function OverviewCoachCard() {
+  const [messageIndex, setMessageIndex] = useState(0)
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setMessageIndex((prev) => (prev + 1) % coachMessages.length)
+    }, 5 * 60 * 1000) // 5 minutes
+
+    return () => clearInterval(interval)
+  }, [])
+
   return (
     <div className="overview-coach-card">
       <video
@@ -268,7 +291,7 @@ function OverviewCoachCard() {
       <div className="overview-coach-bubble">
         <strong>Ledge</strong>
         <p>
-          Nice momentum today. Keep essentials steady, and try a small cap on impulse buys so your savings stays ahead.
+          {coachMessages[messageIndex]}
         </p>
       </div>
     </div>
@@ -301,26 +324,28 @@ function AddAccountSection({ onStart }) {
   )
 }
 
-function SectionHeader({ heading, description, actionLabel, onAction }) {
+function SectionHeader({ heading, description, actionLabel, onAction, showAction = true }) {
   return (
     <div className="greeting-row">
       <div>
         <h2>{heading}</h2>
         <p>{description}</p>
       </div>
-      <button className="add-btn" onClick={onAction}>
-        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="white" strokeWidth="2">
-          <path d="M6 1v10M1 6h10" />
-        </svg>
-        {actionLabel}
-      </button>
+      {showAction ? (
+        <button className="add-btn" onClick={onAction}>
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="white" strokeWidth="2">
+            <path d="M6 1v10M1 6h10" />
+          </svg>
+          {actionLabel}
+        </button>
+      ) : null}
     </div>
   )
 }
 
 function renderSectionContent(section, dashboardData, options = {}) {
   const { balanceCardProps, budgetProgress, recentTransactions, stats } = dashboardData
-  const { accounts = [], onAddAccount } = options
+  const { accounts = [], onAddAccount, onQuickAddExpense } = options
 
   switch (section) {
     case 'overview':
@@ -328,6 +353,14 @@ function renderSectionContent(section, dashboardData, options = {}) {
         <>
           <OverviewCoachCard />
           <BalanceCard {...balanceCardProps} />
+          <div className="overview-balance-actions">
+            <button className="add-btn add-btn-compact" onClick={onQuickAddExpense}>
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="white" strokeWidth="2">
+                <path d="M6 1v10M1 6h10" />
+              </svg>
+              Add expense
+            </button>
+          </div>
           <StatsRow stats={stats} />
           <div className="two-col">
             <BudgetProgress budgets={budgetProgress} />
@@ -429,6 +462,7 @@ export default function App() {
   const [session, setSession] = useState(null)
   const [authStatus, setAuthStatus] = useState('')
   const [authBusy, setAuthBusy] = useState(false)
+  const [darkMode, setDarkMode] = useState(false)
   const [transactions, setTransactions] = useState([])
   const [budgets, setBudgets] = useState([])
   const [accounts, setAccounts] = useState([])
@@ -467,7 +501,16 @@ export default function App() {
       setSession(data.session)
     }
 
+    const loadTheme = () => {
+      const savedTheme = localStorage.getItem('ledge-theme')
+      if (savedTheme === 'dark') {
+        setDarkMode(true)
+        document.documentElement.setAttribute('data-theme', 'dark')
+      }
+    }
+
     loadSession()
+    loadTheme()
 
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession)
@@ -643,6 +686,8 @@ export default function App() {
       setAuthStatus(error.message)
     } else {
       setAuthStatus('You are logged out.')
+      setProfileOpen(false)
+      setProfileStatus('')
       setTransactions([])
       setBudgets([])
       setAccounts([])
@@ -657,6 +702,18 @@ export default function App() {
     }
 
     setAuthBusy(false)
+  }
+
+  const handleToggleDarkMode = () => {
+    const newDarkMode = !darkMode
+    setDarkMode(newDarkMode)
+    if (newDarkMode) {
+      document.documentElement.setAttribute('data-theme', 'dark')
+      localStorage.setItem('ledge-theme', 'dark')
+    } else {
+      document.documentElement.removeAttribute('data-theme')
+      localStorage.setItem('ledge-theme', 'light')
+    }
   }
 
   const handleSaveProfile = async ({ fullName, avatarUrl }) => {
@@ -994,6 +1051,8 @@ export default function App() {
           setExpenseOpen(true)
         }
 
+  const showHeaderAction = activeSection !== 'overview'
+
   const userMeta = session?.user?.user_metadata || {}
   const fullNameFromMeta =
     userMeta.full_name || `${userMeta.first_name || ''} ${userMeta.last_name || ''}`.trim()
@@ -1033,6 +1092,8 @@ export default function App() {
           userEmail={userEmail}
           userAvatarUrl={userAvatarUrl}
           onEditProfile={() => setProfileOpen(true)}
+          darkMode={darkMode}
+          onToggleDarkMode={handleToggleDarkMode}
         />
 
         <main className="main">
@@ -1058,9 +1119,14 @@ export default function App() {
               description={currentSection.description}
               actionLabel={actionLabel}
               onAction={actionHandler}
+              showAction={showHeaderAction}
             />
             {renderSectionContent(activeSection, dashboardData, {
               accounts,
+              onQuickAddExpense: () => {
+                setExpenseStatus('')
+                setExpenseOpen(true)
+              },
               onAddAccount: () => {
                 setAccountStatus('')
                 setAccountOpen(true)
@@ -1070,7 +1136,15 @@ export default function App() {
         </main>
       </div>
 
-      <MobileNav activeSection={activeSection} onNavigate={setActiveSection} />
+      <MobileNav
+        activeSection={activeSection}
+        onNavigate={setActiveSection}
+        profileOpen={profileOpen}
+        onProfileTap={() => {
+          setProfileStatus('')
+          setProfileOpen(true)
+        }}
+      />
 
       {profileOpen ? (
         <ProfileModal
@@ -1078,10 +1152,12 @@ export default function App() {
           initialAvatarUrl={userAvatarUrl}
           email={userEmail}
           busy={profileBusy}
+          logoutBusy={authBusy}
           status={profileStatus}
           onUploadAvatar={handleUploadAvatar}
+          onLogout={handleLogout}
           onClose={() => {
-            if (profileBusy) return
+            if (profileBusy || authBusy) return
             setProfileOpen(false)
             setProfileStatus('')
           }}

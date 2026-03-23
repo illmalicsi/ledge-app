@@ -4,8 +4,10 @@ import {
   FiDollarSign,
   FiGrid,
   FiList,
+  FiMoon,
   FiPieChart,
   FiPlusCircle,
+  FiSun,
   FiTrendingUp,
 } from 'react-icons/fi'
 
@@ -54,6 +56,8 @@ export default function Sidebar({
   userEmail,
   userAvatarUrl,
   onEditProfile,
+  darkMode,
+  onToggleDarkMode,
 }) {
   const initials = getInitials(userName, userEmail)
 
@@ -110,6 +114,15 @@ export default function Sidebar({
             <div className="user-name">{userName || 'Your account'}</div>
             <div className="user-email">{userEmail || 'No email'}</div>
           </div>
+        </button>
+        <button
+          type="button"
+          className="sidebar-theme-toggle"
+          onClick={onToggleDarkMode}
+          aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+          title={darkMode ? 'Light mode' : 'Dark mode'}
+        >
+          {darkMode ? <FiSun size={16} /> : <FiMoon size={16} />}
         </button>
       </div>
     </aside>
